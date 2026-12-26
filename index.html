@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Point-Cloud Christmas Tree</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #000000;
+            color: #e5e7eb;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+        }
+        canvas {
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            box-shadow: 0 0 60px rgba(20, 83, 45, 0.25);
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Subtle glowing border for the container */
+        .canvas-frame {
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 50px rgba(0, 0, 0, 0.9);
+        }
+    </style>
+</head>
+<body class="min-h-screen w-full flex flex-col items-center justify-center bg-black select-none p-2 sm:p-4">
+
+    <!-- Main Viewport Container -->
+    <div class="relative flex items-center justify-center w-full h-full max-w-[92vmin] max-h-[92vmin] aspect-square canvas-frame rounded-2xl overflow-hidden bg-black">
+        
+        <!-- 805x805 Internal Resolution Canvas, Responsively Scaled -->
+        <canvas id="treeCanvas" width="805" height="805" class="w-full h-full block"></canvas>
+
+        <!-- Top-Left Minimal Status / Title Overlay -->
+        <div class="absolute top-3 left-3 sm:top-4 sm:left-4 pointer-events-none flex items-center gap-2.5 bg-black/60 backdrop-blur-md border border-white/10 px-3 py-1.5 rounded-full">
+            <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="text-xs sm:text-sm font-medium tracking-wide text-neutral-200">3D Glyph Tree</span>
+            <span id="timeDisplay" class="mono text-[11px] text-neutral-400 border-l border-white/15 pl-2">t = 0.0s</span>
+        </div>
+
+        <!-- Bottom Overlay Controls -->
+        <div class="absolute bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-10 w-[94%] max-w-lg">
+            <!-- Music Player Bar (Arabic-friendly frosted glass pill) -->
+            <div class="flex flex-wrap items-center justify-center gap-2 bg-neutral-950/75 backdrop-blur-md border border-white/15 px-3 py-1.5 rounded-full shadow-2xl max-w-full" dir="rtl">
+                <!-- Hidden audio element -->
+                <audio id="bgMusic" loop preload="auto"></audio>
+                <!-- Hidden file input -->
+                <input id="audioFileInput" type="file" accept="audio/*" class="hidden">
+
+                <!-- Choose Audio File Button -->
+                <button id="chooseAudioBtn" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition text-xs font-medium text-neutral-100 cursor-pointer whitespace-nowrap">
+                    <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/>
+                    </svg>
+                    <span>اختيار ملف صوتي</span>
+                </button>
+
+                <!-- Play / Mute Music Toggle Button -->
+                <button id="toggleMusicBtn" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-600/80 hover:bg-rose-500 active:scale-95 transition text-xs font-medium text-white cursor-pointer whitespace-nowrap">
+                    <svg id="musicOnIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+                    </svg>
+                    <svg id="musicOffIcon" class="w-3.5 h-3.5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6"/>
+                    </svg>
+                    <span id="toggleMusicText">تشغيل أغنية</span>
+                </button>
+
+                <!-- Small Volume Slider -->
+                <div class="flex items-center gap-1.5 px-1" dir="ltr" title="Volume">
+                    <input id="volumeSlider" type="range" min="0" max="1" step="0.05" value="0.7" class="w-16 sm:w-20 h-1 bg-white/20 rounded-lg appearance-none cursor-pointer accent-emerald-400">
+                </div>
+
+                <!-- Truncated Song Title Label -->
+                <span id="trackTitle" class="hidden text-[11px] text-neutral-300/90 max-w-[130px] sm:max-w-[160px] truncate border-r border-white/15 pr-2"></span>
+            </div>
+
+            <div class="flex items-center gap-2 bg-neutral-950/75 backdrop-blur-md border border-white/15 p-1.5 rounded-full shadow-2xl">
+                <button id="playPauseBtn" type="button" class="flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition text-xs sm:text-sm font-medium text-white cursor-pointer">
+                    <svg id="pauseIcon" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z"/>
+                    </svg>
+                    <svg id="playIcon" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z"/>
+                    </svg>
+                    <span id="playPauseText">Pause</span>
+                </button>
+
+                <button id="replayBtn" type="button" class="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600/80 hover:bg-emerald-500 active:scale-95 transition text-xs sm:text-sm font-medium text-white cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    <span>Replay</span>
+                </button>
+            </div>
+
+            <!-- Subtle Keyboard Hint -->
+            <div class="hidden sm:flex items-center gap-3 text-[11px] text-neutral-400/90 bg-black/50 px-3 py-1 rounded-full backdrop-blur-sm border border-white/5">
+                <span><kbd class="mono px-1.5 py-0.5 rounded bg-white/10 text-neutral-200 mr-1">SPACE</kbd>Pause / Resume</span>
+                <span class="text-white/20">•</span>
+                <span><kbd class="mono px-1.5 py-0.5 rounded bg-white/10 text-neutral-200 mr-1">R</kbd>Replay Build-Up</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            "use strict";
+
+            // =========================================================================
+            // 1. CONSTANTS & PARAMETERS (Exact match to Python source)
+            // =========================================================================
+            const W = 805;
+            const H = 805;
+            const CW = 5;
+            const CH = 7;
+            const COLS = W / CW; // 161
+            const ROWS = H / CH; // 115
+            const NUM_CELLS = COLS * ROWS; // 18515
+
+            const TREE_H = 2.5;
+            const TREE_R = 1.15;
+            const BASE_Y = -1.2;
+            const TIERS = 5;
+            const CAM_DIST = 9.0;
+            const FOCAL = 2250.0 * 805 / 900;
+            const TILT = 0.22;
+            const COS_TILT = Math.cos(TILT);
+            const SIN_TILT = Math.sin(TILT);
+
+            const GOLD = [255, 205, 70];
+            const RED = [230, 45, 50];
+            const BAUBLES = [
+                RED,
+                GOLD,
+                [70, 130, 255],
+                [255, 125, 190],
+                [255, 150, 40],
+                [170, 90, 230]
+            ];
+
+            // angle(deg), distance from trunk, (sx, sy, sz), yaw(deg), box color, ribbon color, delay
+            const GIFTS = [
+                [200, 1.20, [0.55, 0.42, 0.50], 25, [150, 100, 210], GOLD, 0.00],
+                [250, 1.05, [0.42, 0.55, 0.42], -15, [60, 170, 90], RED, 0.25],
+                [320, 1.30, [0.60, 0.40, 0.50], 40, RED, GOLD, 0.50],
+                [10,  1.20, [0.45, 0.35, 0.45], 10, [60, 100, 230], RED, 0.75],
+                [80,  1.25, [0.50, 0.45, 0.50], -30, [235, 120, 40], GOLD, 1.00],
+                [140, 1.10, [0.38, 0.30, 0.38], 20, RED, GOLD, 1.25]
+            ];
+
+            const NSNOW = 380;
+
+            // Exact 5x7 character glyphs
+            const GLYPH_ORDER = "01#$%&*+=@";
+            const GLYPH_ROWS = {
+                "0": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
+                "1": ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
+                "#": [".#.#.", ".#.#.", "#####", ".#.#.", "#####", ".#.#.", ".#.#."],
+                "$": ["..#..", ".####", "#.#..", ".###.", "..#.#", "####.", "..#.."],
+                "%": ["##..#", "##..#", "...#.", "..#..", ".#...", "#..##", "#..##"],
+                "&": [".##..", "#..#.", "#.#..", ".#...", "#.#.#", "#..#.", ".##.#"],
+                "*": [".....", "#.#.#", ".###.", "#####", ".###.", "#.#.#", "....."],
+                "+": [".....", "..#..", "..#..", "#####", "..#..", "..#..", "....."],
+                "=": [".....", ".....", "#####", ".....", "#####", ".....", "....."],
+                "@": [".###.", "#...#", "#.###", "#.#.#", "#.###", "#....", ".###."]
+            };
+
+            // Precompute glyph bitmasks as flat Uint8Array (10 * 35)
+            const GLYPH_MASKS = new Uint8Array(10 * CW * CH);
+            for (let g = 0; g < 10; g++) {
+                const rows = GLYPH_ROWS[GLYPH_ORDER[g]];
+                const base = g * CW * CH;
+                for (let ry = 0; ry < CH; ry++) {
+                    for (let rx = 0; rx < CW; rx++) {
+                        GLYPH_MASKS[base + ry * CW + rx] = rows[ry][rx] === "#" ? 1 : 0;
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 2. SEEDED PRNG (Mulberry32 seeded with 7 for deterministic consistency)
+            // =========================================================================
+            function createRNG(seed) {
+                let s = seed >>> 0;
+                return {
+                    random() {
+                        s = (s + 0x6D2B79F5) >>> 0;
+                        let t = Math.imul(s ^ (s >>> 15), 1 | s);
+                        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+                    },
+                    uniform(low, high) {
+                        return low + (high - low) * this.random();
+                    },
+                    normal() {
+                        // Box-Muller transform
+                        let u = 0, v = 0;
+                        while (u === 0) u = this.random();
+                        while (v === 0) v = this.random();
+                        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+                    }
+                };
+            }
+
+            const rng = createRNG(7);
+
+            // =========================================================================
+            // 3. GEOMETRY HELPERS & SCENE GENERATION
+            // =========================================================================
+            function treeRadius(h) {
+                const frac = (h * TIERS) % 1.0;
+                return TREE_R * (1.0 - h) * (0.62 + 0.38 * (1.0 - frac));
+            }
+
+            function rotYPoint(x, y, z, cosA, sinA) {
+                return [
+                    x * cosA + z * sinA,
+                    y,
+                    -x * sinA + z * cosA
+                ];
+            }
+
+            function buildScene() {
+                // Use dynamic JS arrays while building, then pack into TypedArrays for max FPS
+                const pList = []; // x, y, z
+                const cList = []; // r, g, b
+                const tList = []; // t0
+
+                function addPoint(x, y, z, r, g, b, t0) {
+                    pList.push(x, y, z);
+                    cList.push(
+                        Math.max(0, Math.min(255, r)),
+                        Math.max(0, Math.min(255, g)),
+                        Math.max(0, Math.min(255, b))
+                    );
+                    tList.push(t0);
+                }
+
+                function addSphere(cx, cy, cz, radius, n, color, t0) {
+                    for (let i = 0; i < n; i++) {
+                        let vx = rng.normal();
+                        let vy = rng.normal();
+                        let vz = rng.normal();
+                        const len = Math.hypot(vx, vy, vz) || 1;
+                        vx /= len; vy /= len; vz /= len;
+                        addPoint(
+                            cx + vx * radius,
+                            cy + vy * radius,
+                            cz + vz * radius,
+                            color[0], color[1], color[2],
+                            t0
+                        );
+                    }
+                }
+
+                // 1. Ground disc (snowy white, 34,000 points)
+                {
+                    const n = 34000;
+                    for (let i = 0; i < n; i++) {
+                        const r = 1.8 * Math.sqrt(rng.random());
+                        const a = rng.random() * 2 * Math.PI;
+                        const shade = 190 + rng.random() * 60;
+                        addPoint(
+                            r * Math.cos(a),
+                            BASE_Y - 0.02,
+                            r * Math.sin(a),
+                            shade * 0.85,
+                            shade * 0.93,
+                            shade,
+                            r * 0.35
+                        );
+                    }
+                }
+
+                // 2. Trunk (brown cylinder at base)
+                {
+                    const n = 120;
+                    for (let i = 0; i < n; i++) {
+                        const a = rng.random() * 2 * Math.PI;
+                        addPoint(
+                            0.13 * Math.cos(a),
+                            BASE_Y + rng.random() * 0.3,
+                            0.13 * Math.sin(a),
+                            110, 70, 40,
+                            0.2
+                        );
+                    }
+                }
+
+                // 3. Tree body (drooping 5 tiers, grows bottom-up)
+                {
+                    const n = 22000;
+                    for (let i = 0; i < n; i++) {
+                        const h = Math.pow(rng.random(), 0.85);
+                        const a = rng.random() * 2 * Math.PI;
+                        const r = treeRadius(h) * (1.0 - Math.pow(rng.random(), 3) * 0.85);
+                        const k = rng.random();
+                        addPoint(
+                            r * Math.cos(a),
+                            BASE_Y + h * TREE_H,
+                            r * Math.sin(a),
+                            15 + 35 * k,
+                            105 + 125 * k,
+                            25 + 40 * k,
+                            0.4 + h * 2.8 + rng.random() * 0.25
+                        );
+                    }
+                }
+
+                // 4. Garland spiral (red, 5.5 turns)
+                {
+                    const n = 3500;
+                    const hs = new Float32Array(n);
+                    for (let i = 0; i < n; i++) hs[i] = rng.uniform(0.07, 0.90);
+                    hs.sort();
+                    for (let i = 0; i < n; i++) {
+                        const h = hs[i];
+                        const ang = h * 5.5 * 2 * Math.PI;
+                        const r = treeRadius(h) * 1.04;
+                        const s = rng.uniform(0.8, 1.1);
+                        addPoint(
+                            r * Math.cos(ang),
+                            BASE_Y + h * TREE_H + rng.uniform(-0.02, 0.02),
+                            r * Math.sin(ang),
+                            RED[0] * s, RED[1] * s, RED[2] * s,
+                            3.4 + (h - 0.07) * 2.2
+                        );
+                    }
+                }
+
+                // 5. 20 Baubles
+                for (let i = 0; i < 20; i++) {
+                    const h = rng.uniform(0.08, 0.85);
+                    const a = rng.uniform(0, 2 * Math.PI);
+                    const r = treeRadius(h) * 0.97;
+                    const cx = r * Math.cos(a);
+                    const cy = BASE_Y + h * TREE_H - 0.03;
+                    const cz = r * Math.sin(a);
+                    addSphere(cx, cy, cz, 0.1, 260, BAUBLES[i % BAUBLES.length], 4.6 + i * 0.12);
+                }
+
+                // 6. Star on top (gold 5-pointed star)
+                {
+                    const n = 800;
+                    const cy = BASE_Y + TREE_H + 0.13;
+                    let count = 0;
+                    const twoPi5 = (2 * Math.PI) / 5;
+                    const pi5 = Math.PI / 5;
+                    while (count < n) {
+                        const x = rng.uniform(-1, 1);
+                        const y = rng.uniform(-1, 1);
+                        const ang = Math.atan2(y, x);
+                        const rad = Math.hypot(x, y);
+                        // Positive modulo matching Python's %
+                        const raw = ang - Math.PI / 2 + pi5;
+                        const mod = ((raw % twoPi5) + twoPi5) % twoPi5;
+                        const d = Math.abs(mod - pi5);
+                        if (rad <= 1.0 + (0.42 - 1.0) * d / pi5) {
+                            addPoint(x * 0.19, cy + y * 0.19, rng.uniform(-0.04, 0.04), 255, 215, 80, 4.2);
+                            count++;
+                        }
+                    }
+                }
+
+                // 7. 6 Gift boxes around base with crossed ribbons and bows
+                for (let g = 0; g < GIFTS.length; g++) {
+                    const [deg, dist, size, yawDeg, color, rib, delay] = GIFTS[g];
+                    const a = (deg * Math.PI) / 180;
+                    const yaw = (yawDeg * Math.PI) / 180;
+                    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+                    const [sx, sy, sz] = size;
+                    const bx = dist * Math.cos(a);
+                    const by = BASE_Y + sy / 2;
+                    const bz = dist * Math.sin(a);
+
+                    const areas = [sy * sz, sy * sz, sx * sz, sx * sz, sx * sy, sx * sy];
+                    const totalArea = areas.reduce((acc, v) => acc + v, 0);
+                    const cumProb = [];
+                    let sum = 0;
+                    for (let f = 0; f < 6; f++) {
+                        sum += areas[f] / totalArea;
+                        cumProb.push(sum);
+                    }
+
+                    const w = 0.06 * (sx + sz) / 1.0;
+                    const nBox = 3200;
+                    for (let i = 0; i < nBox; i++) {
+                        const u = rng.random();
+                        let face = 5;
+                        for (let f = 0; f < 6; f++) {
+                            if (u <= cumProb[f]) { face = f; break; }
+                        }
+                        let px = rng.uniform(-0.5, 0.5) * sx;
+                        let py = rng.uniform(-0.5, 0.5) * sy;
+                        let pz = rng.uniform(-0.5, 0.5) * sz;
+                        let nx = 0, ny = 0, nz = 0;
+
+                        const axis = Math.floor(face / 2);
+                        const sign = (face % 2 === 1) ? 1 : -1;
+                        if (axis === 0) { px = sign * sx / 2; nx = sign; }
+                        else if (axis === 1) { py = sign * sy / 2; ny = sign; }
+                        else { pz = sign * sz / 2; nz = sign; }
+
+                        const isRib = (Math.abs(px) < w && nx === 0) || (Math.abs(pz) < w && nz === 0);
+                        const baseCol = isRib ? rib : color;
+                        const s = rng.uniform(0.85, 1.1);
+                        const t0 = 5.4 + delay + (py / sy + 0.5) * 0.4 + (isRib ? 0.35 : 0);
+
+                        const [rx, ry, rz] = rotYPoint(px, py, pz, cosY, sinY);
+                        addPoint(
+                            rx + bx, ry + by, rz + bz,
+                            baseCol[0] * s, baseCol[1] * s, baseCol[2] * s,
+                            t0
+                        );
+                    }
+
+                    // Bow spheres
+                    for (const sgn of [-1, 1]) {
+                        for (let i = 0; i < 40; i++) {
+                            let vx = rng.normal(), vy = rng.normal(), vz = rng.normal();
+                            const len = Math.hypot(vx, vy, vz) || 1;
+                            const px = sgn * 0.07 + (vx / len) * 0.055;
+                            const py = sy / 2 + 0.03 + (vy / len) * 0.055;
+                            const pz = (vz / len) * 0.055;
+                            const [rx, ry, rz] = rotYPoint(px, py, pz, cosY, sinY);
+                            addPoint(rx + bx, ry + by, rz + bz, rib[0], rib[1], rib[2], 6.6 + delay);
+                        }
+                    }
+                }
+
+                const count = tList.length;
+                return {
+                    count,
+                    pos: new Float32Array(pList),
+                    col: new Float32Array(cList),
+                    t0: new Float32Array(tList)
+                };
+            }
+
+            // Build snow particles
+            function buildSnow() {
+                const pos = new Float32Array(NSNOW * 3);
+                const fall = new Float32Array(NSNOW);
+                const phase = new Float32Array(NSNOW);
+                for (let i = 0; i < NSNOW; i++) {
+                    pos[i * 3]     = rng.uniform(-3, 3);
+                    pos[i * 3 + 1] = rng.uniform(BASE_Y, 2.4);
+                    pos[i * 3 + 2] = rng.uniform(-3, 3);
+                    fall[i]  = rng.uniform(0.25, 0.7);
+                    phase[i] = rng.uniform(0, 6.28);
+                }
+                return { pos, fall, phase };
+            }
+
+            // =========================================================================
+            // 4. FAST RENDERER (Z-buffer grid -> 5x7 glyph strokes -> Uint32Array)
+            // =========================================================================
+            const canvas = document.getElementById("treeCanvas");
+            const ctx = canvas.getContext("2d", { alpha: false });
+            const imageData = ctx.createImageData(W, H);
+            const buf32 = new Uint32Array(imageData.data.buffer);
+
+            // Detect little-endian byte order for fast RGBA packing
+            const isLittleEndian = new Uint8Array(new Uint32Array([0x0A0B0C0D]).buffer)[0] === 0x0D;
+            function packColor(r, g, b) {
+                return isLittleEndian
+                    ? (0xFF000000 | (b << 16) | (g << 8) | r) >>> 0
+                    : ((r << 24) | (g << 16) | (b << 8) | 0xFF) >>> 0;
+            }
+            const BLACK_PIXEL = packColor(0, 0, 0);
+
+            // Per-cell buffers (reused every frame, zero GC overhead)
+            const cellZ   = new Float32Array(NUM_CELLS);
+            const cellGid = new Int8Array(NUM_CELLS);
+            const cellR   = new Uint8Array(NUM_CELLS);
+            const cellG   = new Uint8Array(NUM_CELLS);
+            const cellB   = new Uint8Array(NUM_CELLS);
+
+            const scene = buildScene();
+            const snow = buildSnow();
+
+            function render(t, angle) {
+                const cosA = Math.cos(angle);
+                const sinA = Math.sin(angle);
+
+                // Reset Z-buffer & glyph IDs
+                cellZ.fill(-1e9);
+                cellGid.fill(-1);
+
+                const pos = scene.pos;
+                const col = scene.col;
+                const t0 = scene.t0;
+                const count = scene.count;
+
+                // 1. Project & depth-test all visible points into the 161x115 grid
+                for (let i = 0; i < count; i++) {
+                    if (t0[i] > t) continue;
+
+                    const i3 = i * 3;
+                    const px = pos[i3];
+                    const py = pos[i3 + 1];
+                    const pz = pos[i3 + 2];
+
+                    // Rotate around Y axis
+                    const rx = px * cosA + pz * sinA;
+                    const rz = -px * sinA + pz * cosA;
+
+                    // Tilt camera
+                    const y = py * COS_TILT - rz * SIN_TILT;
+                    const z = py * SIN_TILT + rz * COS_TILT;
+
+                    // Perspective projection
+                    const k = FOCAL / (CAM_DIST - z);
+                    const sx = W * 0.5 + rx * k;
+                    const sy = H * 0.5 - y * k;
+
+                    const cx = Math.floor(sx / CW);
+                    const cy = Math.floor(sy / CH);
+
+                    if (cx >= 0 && cx < COLS && cy >= 0 && cy < ROWS) {
+                        const cell = cy * COLS + cx;
+                        // Nearest point wins the cell (larger z is closer to camera)
+                        if (z > cellZ[cell]) {
+                            cellZ[cell] = z;
+                            cellGid[cell] = i % 10;
+                            let shade = 0.45 + 0.55 * (z + 2.2) / 4.4;
+                            if (shade < 0.45) shade = 0.45;
+                            else if (shade > 1.0) shade = 1.0;
+
+                            cellR[cell] = col[i3] * shade;
+                            cellG[cell] = col[i3 + 1] * shade;
+                            cellB[cell] = col[i3 + 2] * shade;
+                        }
+                    }
+                }
+
+                // 2. Rasterize cells -> 5x7 pixel glyphs into Uint32Array
+                //    Glyph strokes at full brightness (256/256), background darkened (97/256)
+                for (let cy = 0; cy < ROWS; cy++) {
+                    const rowCellBase = cy * COLS;
+                    const pyBase = cy * CH;
+                    for (let cx = 0; cx < COLS; cx++) {
+                        const cell = rowCellBase + cx;
+                        const gid = cellGid[cell];
+                        const pxBase = cx * CW;
+
+                        if (gid === -1) {
+                            for (let ry = 0; ry < CH; ry++) {
+                                const outRow = (pyBase + ry) * W + pxBase;
+                                buf32[outRow]     = BLACK_PIXEL;
+                                buf32[outRow + 1] = BLACK_PIXEL;
+                                buf32[outRow + 2] = BLACK_PIXEL;
+                                buf32[outRow + 3] = BLACK_PIXEL;
+                                buf32[outRow + 4] = BLACK_PIXEL;
+                            }
+                        } else {
+                            const r = cellR[cell];
+                            const g = cellG[cell];
+                            const b = cellB[cell];
+                            const fgCol = packColor(r, g, b);
+                            const bgCol = packColor((r * 97) >> 8, (g * 97) >> 8, (b * 97) >> 8);
+                            const maskBase = gid * 35;
+
+                            for (let ry = 0; ry < CH; ry++) {
+                                const outRow = (pyBase + ry) * W + pxBase;
+                                const mRow = maskBase + ry * CW;
+                                buf32[outRow]     = GLYPH_MASKS[mRow]     ? fgCol : bgCol;
+                                buf32[outRow + 1] = GLYPH_MASKS[mRow + 1] ? fgCol : bgCol;
+                                buf32[outRow + 2] = GLYPH_MASKS[mRow + 2] ? fgCol : bgCol;
+                                buf32[outRow + 3] = GLYPH_MASKS[mRow + 3] ? fgCol : bgCol;
+                                buf32[outRow + 4] = GLYPH_MASKS[mRow + 4] ? fgCol : bgCol;
+                            }
+                        }
+                    }
+                }
+
+                // 3. Draw falling snow (2x2 white dots on top)
+                const spos = snow.pos;
+                for (let i = 0; i < NSNOW; i++) {
+                    const i3 = i * 3;
+                    const px = spos[i3];
+                    const py = spos[i3 + 1];
+                    const pz = spos[i3 + 2];
+
+                    const rx = px * cosA + pz * sinA;
+                    const rz = -px * sinA + pz * cosA;
+                    const y = py * COS_TILT - rz * SIN_TILT;
+                    const z = py * SIN_TILT + rz * COS_TILT;
+
+                    const k = FOCAL / (CAM_DIST - z);
+                    const sx = Math.floor(W * 0.5 + rx * k);
+                    const sy = Math.floor(H * 0.5 - y * k);
+
+                    let shade = 0.5 + 0.5 * (z + 2.2) / 4.4;
+                    if (shade < 0.5) shade = 0.5;
+                    else if (shade > 1.0) shade = 1.0;
+                    const v = (255 * shade) | 0;
+                    const snowCol = packColor(v, v, v);
+
+                    for (let dy = 0; dy <= 1; dy++) {
+                        const yy = sy + dy;
+                        if (yy >= 0 && yy < H) {
+                            const rowBase = yy * W;
+                            for (let dx = 0; dx <= 1; dx++) {
+                                const xx = sx + dx;
+                                if (xx >= 0 && xx < W) {
+                                    buf32[rowBase + xx] = snowCol;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ctx.putImageData(imageData, 0, 0);
+            }
+
+            // =========================================================================
+            // 5. ANIMATION LOOP & INTERACTIVE CONTROLS
+            // =========================================================================
+            const state = {
+                t: 0.0,
+                angle: 0.0,
+                paused: false,
+                lastTime: performance.now()
+            };
+
+            const playPauseBtn = document.getElementById("playPauseBtn");
+            const replayBtn = document.getElementById("replayBtn");
+            const playIcon = document.getElementById("playIcon");
+            const pauseIcon = document.getElementById("pauseIcon");
+            const playPauseText = document.getElementById("playPauseText");
+            const statusDot = document.getElementById("statusDot");
+            const timeDisplay = document.getElementById("timeDisplay");
+
+            // =========================================================================
+            // 6. INTEGRATED MUSIC PLAYER
+            //    If you host this HTML file with your MP3 on GitHub Pages or Netlify,
+            //    uncomment the line below and replace "song.mp3" with your filename:
+            //
+            //    const DEFAULT_AUDIO_SRC = "song.mp3";
+            // =========================================================================
+            const DEFAULT_AUDIO_SRC = ""; // e.g. "song.mp3"
+
+            const bgMusic = document.getElementById("bgMusic");
+            const audioFileInput = document.getElementById("audioFileInput");
+            const chooseAudioBtn = document.getElementById("chooseAudioBtn");
+            const toggleMusicBtn = document.getElementById("toggleMusicBtn");
+            const toggleMusicText = document.getElementById("toggleMusicText");
+            const musicOnIcon = document.getElementById("musicOnIcon");
+            const musicOffIcon = document.getElementById("musicOffIcon");
+            const volumeSlider = document.getElementById("volumeSlider");
+            const trackTitle = document.getElementById("trackTitle");
+
+            let currentObjectURL = null;
+            bgMusic.volume = parseFloat(volumeSlider.value);
+
+            function updateMusicUI() {
+                const isPlaying = !bgMusic.paused && !bgMusic.muted && bgMusic.src;
+                if (isPlaying) {
+                    toggleMusicText.textContent = "إيقاف الصوت";
+                    musicOnIcon.classList.remove("hidden");
+                    musicOffIcon.classList.add("hidden");
+                    toggleMusicBtn.classList.remove("bg-rose-600/80", "hover:bg-rose-500");
+                    toggleMusicBtn.classList.add("bg-emerald-600/80", "hover:bg-emerald-500");
+                } else {
+                    toggleMusicText.textContent = "تشغيل أغنية";
+                    musicOnIcon.classList.add("hidden");
+                    musicOffIcon.classList.remove("hidden");
+                    toggleMusicBtn.classList.remove("bg-emerald-600/80", "hover:bg-emerald-500");
+                    toggleMusicBtn.classList.add("bg-rose-600/80", "hover:bg-rose-500");
+                }
+            }
+
+            function safePlayMusic() {
+                if (!bgMusic.src) return;
+                bgMusic.muted = false;
+                const playPromise = bgMusic.play();
+                if (playPromise !== undefined) {
+                    playPromise.then(updateMusicUI).catch(() => {
+                        // Browser blocked autoplay; user can click Play/Space
+                        updateMusicUI();
+                    });
+                }
+            }
+
+            if (DEFAULT_AUDIO_SRC) {
+                bgMusic.src = DEFAULT_AUDIO_SRC;
+                trackTitle.textContent = DEFAULT_AUDIO_SRC;
+                trackTitle.classList.remove("hidden");
+            }
+
+            chooseAudioBtn.addEventListener("click", () => {
+                audioFileInput.click();
+            });
+
+            audioFileInput.addEventListener("change", (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+
+                if (currentObjectURL) {
+                    URL.revokeObjectURL(currentObjectURL);
+                }
+                currentObjectURL = URL.createObjectURL(file);
+                bgMusic.src = currentObjectURL;
+                bgMusic.muted = false;
+
+                trackTitle.textContent = file.name;
+                trackTitle.classList.remove("hidden");
+                safePlayMusic();
+            });
+
+            toggleMusicBtn.addEventListener("click", () => {
+                if (!bgMusic.src) {
+                    // Prompt file picker if no song is loaded yet
+                    audioFileInput.click();
+                    return;
+                }
+                if (bgMusic.paused || bgMusic.muted) {
+                    safePlayMusic();
+                } else {
+                    bgMusic.pause();
+                    updateMusicUI();
+                }
+            });
+
+            volumeSlider.addEventListener("input", () => {
+                bgMusic.volume = parseFloat(volumeSlider.value);
+                if (bgMusic.volume > 0 && bgMusic.muted) {
+                    bgMusic.muted = false;
+                }
+                updateMusicUI();
+            });
+
+            bgMusic.addEventListener("play", updateMusicUI);
+            bgMusic.addEventListener("pause", updateMusicUI);
+            bgMusic.addEventListener("ended", updateMusicUI);
+
+            function updateUI() {
+                if (state.paused) {
+                    playIcon.classList.remove("hidden");
+                    pauseIcon.classList.add("hidden");
+                    playPauseText.textContent = "Play";
+                    statusDot.classList.remove("bg-emerald-400", "animate-pulse");
+                    statusDot.classList.add("bg-amber-400");
+                } else {
+                    playIcon.classList.add("hidden");
+                    pauseIcon.classList.remove("hidden");
+                    playPauseText.textContent = "Pause";
+                    statusDot.classList.add("bg-emerald-400", "animate-pulse");
+                    statusDot.classList.remove("bg-amber-400");
+                }
+            }
+
+            function togglePause() {
+                state.paused = !state.paused;
+                updateUI();
+                if (!state.paused && bgMusic.src && bgMusic.paused) {
+                    safePlayMusic();
+                }
+            }
+
+            function replay() {
+                state.t = 0.0;
+                if (state.paused) {
+                    state.paused = false;
+                    updateUI();
+                }
+                if (bgMusic.src) {
+                    bgMusic.currentTime = 0;
+                    safePlayMusic();
+                }
+            }
+
+            playPauseBtn.addEventListener("click", togglePause);
+            replayBtn.addEventListener("click", replay);
+
+            window.addEventListener("keydown", function(e) {
+                if (e.code === "Space") {
+                    e.preventDefault();
+                    togglePause();
+                } else if (e.key === "r" || e.key === "R") {
+                    replay();
+                }
+            });
+
+            function frame(now) {
+                let dt = (now - state.lastTime) / 1000;
+                state.lastTime = now;
+                // Clamp dt to avoid big jumps when switching tabs
+                if (dt > 0.1) dt = 0.1;
+
+                if (!state.paused) {
+                    state.t += dt;
+                    state.angle += dt * 0.5;
+
+                    const spos = snow.pos;
+                    const fall = snow.fall;
+                    const phase = snow.phase;
+                    for (let i = 0; i < NSNOW; i++) {
+                        const i3 = i * 3;
+                        spos[i3 + 1] -= fall[i] * dt;
+                        spos[i3]     += Math.sin(state.t * 1.3 + phase[i]) * 0.15 * dt;
+                        if (spos[i3 + 1] < BASE_Y) {
+                            spos[i3 + 1] = 2.4;
+                            spos[i3]     = rng.uniform(-3, 3);
+                        }
+                    }
+                }
+
+                render(state.t, state.angle);
+                timeDisplay.textContent = `t = ${state.t.toFixed(1)}s`;
+                requestAnimationFrame(frame);
+            }
+
+            updateUI();
+            updateMusicUI();
+            requestAnimationFrame(frame);
+        })();
+    </script>
+</body>
+</html>
